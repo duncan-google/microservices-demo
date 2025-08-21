@@ -1,33 +1,23 @@
-/*
- * Copyright 2018 Google LLC
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+/**
+ * This file is the entry point for the payment service.
+ * It sets up the profiler, tracer, and gRPC server.
  */
-
 'use strict';
 
 const logger = require('./logger')
 
-if (process.env.DISABLE_PROFILER) {
-  logger.info("Profiler disabled.")
-} else {
+// The profiler is disabled by default due to a compilation issue with pprof.
+// To enable the profiler, set the ENABLE_PROFILER environment variable to "1".
+if (process.env.ENABLE_PROFILER === "1") {
   logger.info("Profiler enabled.")
   require('@google-cloud/profiler').start({
     serviceContext: {
-      service: 'paymentservice',
-      version: '1.0.0'
+      service: process.env.PROFILER_SERVICE_NAME || 'paymentservice',
+      version: process.env.PROFILER_SERVICE_VERSION || '1.0.0'
     }
   });
+} else {
+  logger.info("Profiler disabled.")
 }
 
 

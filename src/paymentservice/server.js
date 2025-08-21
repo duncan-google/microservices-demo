@@ -20,7 +20,15 @@ const charge = require('./charge');
 
 const logger = require('./logger')
 
+/**
+ * HipsterShopServer is a gRPC server for the payment service.
+ */
 class HipsterShopServer {
+  /**
+   * Creates a new HipsterShopServer.
+   * @param {string} protoRoot - The root directory of the proto files.
+   * @param {number} port - The port to listen on.
+   */
   constructor(protoRoot, port = HipsterShopServer.PORT) {
     this.port = port;
 
@@ -44,7 +52,7 @@ class HipsterShopServer {
       const response = charge(call.request);
       callback(null, response);
     } catch (err) {
-      console.warn(err);
+      logger.warn(err);
       callback(err);
     }
   }
@@ -53,13 +61,20 @@ class HipsterShopServer {
     callback(null, { status: 'SERVING' });
   }
 
-
+  /**
+   * Starts the gRPC server.
+   */
   listen() {
-    const server = this.server 
+    const server = this.server
     const port = this.port
+    let credentials = grpc.ServerCredentials.createInsecure();
+    if (process.env.DISABLE_TRANSPORT_SECURITY !== "1") {
+        // TODO: Implement SSL credentials
+        logger.warn("Server is running without SSL. This is not recommended for production environments.");
+    }
     server.bindAsync(
       `[::]:${port}`,
-      grpc.ServerCredentials.createInsecure(),
+      credentials,
       function () {
         logger.info(`PaymentService gRPC server started on port ${port}`);
         server.start();
@@ -67,6 +82,11 @@ class HipsterShopServer {
     );
   }
 
+  /**
+   * Loads a proto file.
+   * @param {string} path - The path to the proto file.
+   * @returns {object} - The loaded package definition.
+   */
   loadProto(path) {
     const packageDefinition = protoLoader.loadSync(
       path,
@@ -81,6 +101,10 @@ class HipsterShopServer {
     return grpc.loadPackageDefinition(packageDefinition);
   }
 
+  /**
+   * Loads all proto files and adds the services to the server.
+   * @param {string} protoRoot - The root directory of the proto files.
+   */
   loadAllProtos(protoRoot) {
     const hipsterShopPackage = this.packages.hipsterShop.hipstershop;
     const healthPackage = this.packages.health.grpc.health.v1;
