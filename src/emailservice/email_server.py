@@ -58,12 +58,20 @@ class BaseEmailService(demo_pb2_grpc.EmailServiceServicer):
       status=health_pb2.HealthCheckResponse.UNIMPLEMENTED)
 
 class EmailService(BaseEmailService):
+  """
+  Implements the EmailService gRPC servicer.
+  This class is not implemented and raises an exception.
+  """
   def __init__(self):
     raise Exception('cloud mail client not implemented')
     super().__init__()
 
   @staticmethod
   def send_email(client, email_address, content):
+    """
+    Sends an email using the Google Cloud Email API.
+    This function is not implemented.
+    """
     response = client.send_message(
       sender = client.sender_path(project_id, region, sender_id),
       envelope_from_authority = '',
@@ -83,6 +91,9 @@ class EmailService(BaseEmailService):
     logger.info("Message sent: {}".format(response.rfc822_message_id))
 
   def SendOrderConfirmation(self, request, context):
+    """
+    Sends a confirmation email to the user.
+    """
     email = request.email
     order = request.order
 
@@ -104,17 +115,32 @@ class EmailService(BaseEmailService):
 
     return demo_pb2.Empty()
 
-class DummyEmailService(BaseEmailService):
+class DummyEmailService(BaseEma_pb2_grpc.EmailServiceServicer):
+  """
+  A dummy implementation of the EmailService that logs the request.
+  """
   def SendOrderConfirmation(self, request, context):
+    """
+    Logs the request to send a confirmation email.
+    """
     logger.info('A request to send order confirmation email to {} has been received.'.format(request.email))
     return demo_pb2.Empty()
 
 class HealthCheck():
+  """
+  A health check servicer.
+  """
   def Check(self, request, context):
+    """
+    Returns a health check response.
+    """
     return health_pb2.HealthCheckResponse(
       status=health_pb2.HealthCheckResponse.SERVING)
 
 def start(dummy_mode):
+  """
+  Starts the gRPC server.
+  """
   server = grpc.server(futures.ThreadPoolExecutor(max_workers=10),)
   service = None
   if dummy_mode:
@@ -127,7 +153,12 @@ def start(dummy_mode):
 
   port = os.environ.get('PORT', "8080")
   logger.info("listening on port: "+port)
-  server.add_insecure_port('[::]:'+port)
+  if os.environ.get('DISABLE_TRANSPORT_SECURITY') == "1":
+    server.add_insecure_port('[::]:'+port)
+  else:
+    # TODO: Implement SSL credentials
+    logger.warn("Server is running without SSL. This is not recommended for production environments.")
+    server.add_insecure_port('[::]:'+port)
   server.start()
   try:
     while True:
@@ -136,6 +167,9 @@ def start(dummy_mode):
     server.stop(0)
 
 def initStackdriverProfiling():
+  """
+  Initializes the Stackdriver Profiler.
+  """
   project_id = None
   try:
     project_id = os.environ["GCP_PROJECT_ID"]
@@ -145,10 +179,12 @@ def initStackdriverProfiling():
 
   for retry in range(1,4):
     try:
+      service_name = os.environ.get('PROFILER_SERVICE_NAME', 'email_server')
+      service_version = os.environ.get('PROFILer_SERVICE_VERSION', '1.0.0')
       if project_id:
-        googlecloudprofiler.start(service='email_server', service_version='1.0.0', verbose=0, project_id=project_id)
+        googlecloudprofiler.start(service=service_name, service_version=service_version, verbose=0, project_id=project_id)
       else:
-        googlecloudprofiler.start(service='email_server', service_version='1.0.0', verbose=0)
+        googlecloudprofiler.start(service=service_name, service_version=service_version, verbose=0)
       logger.info("Successfully started Stackdriver Profiler.")
       return
     except (BaseException) as exc:
@@ -178,12 +214,13 @@ if __name__ == '__main__':
   try:
     if os.environ["ENABLE_TRACING"] == "1":
       otel_endpoint = os.getenv("COLLECTOR_SERVICE_ADDR", "localhost:4317")
+      insecure_otlp = os.environ.get('DISABLE_TRANSPORT_SECURITY') == "1"
       trace.set_tracer_provider(TracerProvider())
       trace.get_tracer_provider().add_span_processor(
         BatchSpanProcessor(
             OTLPSpanExporter(
             endpoint = otel_endpoint,
-            insecure = True
+            insecure = insecure_otlp
           )
         )
       )

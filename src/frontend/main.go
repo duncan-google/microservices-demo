@@ -32,6 +32,8 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 const (
@@ -87,6 +89,8 @@ type frontendServer struct {
 	shoppingAssistantSvcAddr string
 }
 
+// main is the entry point of the frontend microservice.
+// It sets up the logger, initializes the server, and starts the HTTP server.
 func main() {
 	ctx := context.Background()
 	log := logrus.New()
@@ -169,10 +173,12 @@ func main() {
 	log.Infof("starting server on " + addr + ":" + srvPort)
 	log.Fatal(http.ListenAndServe(addr+":"+srvPort, handler))
 }
+// initStats initializes the OpenTelemetry statistics.
 func initStats(log logrus.FieldLogger) {
 	// TODO(arbrown) Implement OpenTelemtry stats
 }
 
+// initTracing initializes the OpenTelemetry tracing.
 func initTracing(log logrus.FieldLogger, ctx context.Context, svc *frontendServer) (*sdktrace.TracerProvider, error) {
 	mustMapEnv(&svc.collectorAddr, "COLLECTOR_SERVICE_ADDR")
 	mustConnGRPC(ctx, &svc.collectorConn, svc.collectorAddr)
@@ -190,6 +196,7 @@ func initTracing(log logrus.FieldLogger, ctx context.Context, svc *frontendServe
 	return tp, err
 }
 
+// initProfiling initializes the Google Cloud Profiler.
 func initProfiling(log logrus.FieldLogger, service, version string) {
 	// TODO(ahmetb) this method is duplicated in other microservices using Go
 	// since they are not sharing packages.
@@ -213,6 +220,8 @@ func initProfiling(log logrus.FieldLogger, service, version string) {
 	log.Warn("warning: could not initialize Stackdriver profiler after retrying, giving up")
 }
 
+// mustMapEnv maps an environment variable to a target string.
+// If the environment variable is not set, the function panics.
 func mustMapEnv(target *string, envKey string) {
 	v := os.Getenv(envKey)
 	if v == "" {
@@ -221,14 +230,28 @@ func mustMapEnv(target *string, envKey string) {
 	*target = v
 }
 
+// mustConnGRPC creates a gRPC client connection to the given address.
+// If the connection fails, the function panics.
 func mustConnGRPC(ctx context.Context, conn **grpc.ClientConn, addr string) {
 	var err error
 	ctx, cancel := context.WithTimeout(ctx, time.Second*3)
 	defer cancel()
-	*conn, err = grpc.DialContext(ctx, addr,
-		grpc.WithInsecure(),
-		grpc.WithUnaryInterceptor(otelgrpc.UnaryClientInterceptor()),
+
+	var opts []grpc.DialOption
+	if os.Getenv("DISABLE_TRANSPORT_SECURITY") == "1" {
+		opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	} else {
+		// Note: Please add necessary root CA certificates to the system trust store.
+		// For a demo using a self-signed certificate, you can use credentials.NewClientTLSFromFile.
+		// However, for this example, we will use the system's CA pool.
+		creds := credentials.NewClientTLSFromCert(nil, "")
+		opts = append(opts, grpc.WithTransportCredentials(creds))
+	}
+
+	opts = append(opts, grpc.WithUnaryInterceptor(otelgrpc.UnaryClientInterceptor()),
 		grpc.WithStreamInterceptor(otelgrpc.StreamClientInterceptor()))
+
+	*conn, err = grpc.DialContext(ctx, addr, opts...)
 	if err != nil {
 		panic(errors.Wrapf(err, "grpc: failed to connect %s", addr))
 	}

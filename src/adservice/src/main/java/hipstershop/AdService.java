@@ -38,6 +38,9 @@ import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+/**
+ * The AdService is a gRPC service that serves ads based on context.
+ */
 public final class AdService {
 
   private static final Logger logger = LogManager.getLogger(AdService.class);
@@ -50,12 +53,21 @@ public final class AdService {
 
   private static final AdService service = new AdService();
 
+  /**
+   * Starts the gRPC server.
+   * @throws IOException if the server fails to start.
+   */
   private void start() throws IOException {
     int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "9555"));
     healthMgr = new HealthStatusManager();
 
+    ServerBuilder<?> serverBuilder = ServerBuilder.forPort(port);
+    if (System.getenv("DISABLE_TRANSPORT_SECURITY") == null) {
+      // TODO: Implement SSL credentials
+      logger.warn("Server is running without SSL. This is not recommended for production environments.");
+    }
     server =
-        ServerBuilder.forPort(port)
+        serverBuilder
             .addService(new AdServiceImpl())
             .addService(healthMgr.getHealthService())
             .build()
@@ -66,14 +78,16 @@ public final class AdService {
             new Thread(
                 () -> {
                   // Use stderr here since the logger may have been reset by its JVM shutdown hook.
-                  System.err.println(
-                      "*** shutting down gRPC ads server since JVM is shutting down");
+                  logger.info("*** shutting down gRPC ads server since JVM is shutting down");
                   AdService.this.stop();
-                  System.err.println("*** server shut down");
+                  logger.info("*** server shut down");
                 }));
     healthMgr.setStatus("", ServingStatus.SERVING);
   }
 
+  /**
+   * Stops the gRPC server.
+   */
   private void stop() {
     if (server != null) {
       healthMgr.clearStatus("");
@@ -120,12 +134,21 @@ public final class AdService {
 
   private static final ImmutableListMultimap<String, Ad> adsMap = createAdsMap();
 
+  /**
+   * Returns a collection of ads for a given category.
+   * @param category the category to get ads for.
+   * @return a collection of ads.
+   */
   private Collection<Ad> getAdsByCategory(String category) {
     return adsMap.get(category);
   }
 
   private static final Random random = new Random();
 
+  /**
+   * Returns a list of random ads.
+   * @return a list of random ads.
+   */
   private List<Ad> getRandomAds() {
     List<Ad> ads = new ArrayList<>(MAX_ADS_TO_SERVE);
     Collection<Ad> allAds = adsMap.values();
@@ -135,11 +158,18 @@ public final class AdService {
     return ads;
   }
 
+  /**
+   * Returns the singleton instance of the AdService.
+   * @return the singleton instance of the AdService.
+   */
   private static AdService getInstance() {
     return service;
   }
 
-  /** Await termination on the main thread since the grpc library uses daemon threads. */
+  /**
+   * Await termination on the main thread since the grpc library uses daemon threads.
+   * @throws InterruptedException if the thread is interrupted.
+   */
   private void blockUntilShutdown() throws InterruptedException {
     if (server != null) {
       server.awaitTermination();

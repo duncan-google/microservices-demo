@@ -12,15 +12,41 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System;
+using System.IO;
+using System.Net;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Hosting;
 using cartservice;
 
+/// <summary>
+/// The main entry point for the application.
+/// </summary>
 CreateHostBuilder(args).Build().Run();
 
+/// <summary>
+/// Creates the host builder.
+/// </summary>
+/// <param name="args">The command line arguments.</param>
+/// <returns>The host builder.</returns>
 static IHostBuilder CreateHostBuilder(string[] args) =>
     Host.CreateDefaultBuilder(args)
         .ConfigureWebHostDefaults(webBuilder =>
         {
+            var port = Environment.GetEnvironmentVariable("PORT") ?? "7070";
+            var portInt = Convert.ToInt32(port);
+
+            if (Environment.GetEnvironmentVariable("DISABLE_TRANSPORT_SECURITY") == "1")
+            {
+                webBuilder.ConfigureKestrel(options =>
+                {
+                    options.Listen(IPAddress.Any, portInt, listenOptions =>
+                    {
+                        listenOptions.Protocols = HttpProtocols.Http2;
+                    });
+                });
+            }
+
             webBuilder.UseStartup<Startup>();
         });
